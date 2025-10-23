@@ -6,9 +6,10 @@ use starknet_core::types::{
     BroadcastedDeployAccountTransaction, BroadcastedInvokeTransaction, BroadcastedTransaction,
     ConfirmedBlockId, ContractClass, ContractStorageKeys, DeclareTransactionResult,
     DeployAccountTransactionResult, EventFilter, EventsPage, FeeEstimate, Felt, FunctionCall,
-    Hash256, InvokeTransactionResult, MaybePendingBlockWithReceipts, MaybePendingBlockWithTxHashes,
-    MaybePendingBlockWithTxs, MaybePendingStateUpdate, MessageFeeEstimate, MessageStatus,
-    MsgFromL1, SimulatedTransaction, SimulationFlag, SimulationFlagForEstimateFee, StarknetError,
+    Hash256, InvokeTransactionResult, MaybePreConfirmedBlockWithReceipts,
+    MaybePreConfirmedBlockWithTxHashes, MaybePreConfirmedBlockWithTxs,
+    MaybePreConfirmedStateUpdate, MessageFeeEstimate, MessageStatus, MsgFromL1,
+    SimulatedTransaction, SimulationFlag, SimulationFlagForEstimateFee, StarknetError,
     StorageProof, SubscriptionId, SyncStatusType, Transaction, TransactionReceiptWithBlockInfo,
     TransactionStatus, TransactionTrace, TransactionTraceWithHash,
 };
@@ -35,7 +36,7 @@ pub trait Provider {
     async fn get_block_with_tx_hashes<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingBlockWithTxHashes, ProviderError>
+    ) -> Result<MaybePreConfirmedBlockWithTxHashes, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync;
 
@@ -43,7 +44,7 @@ pub trait Provider {
     async fn get_block_with_txs<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingBlockWithTxs, ProviderError>
+    ) -> Result<MaybePreConfirmedBlockWithTxs, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync;
 
@@ -51,7 +52,7 @@ pub trait Provider {
     async fn get_block_with_receipts<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingBlockWithReceipts, ProviderError>
+    ) -> Result<MaybePreConfirmedBlockWithReceipts, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync;
 
@@ -59,7 +60,7 @@ pub trait Provider {
     async fn get_state_update<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingStateUpdate, ProviderError>
+    ) -> Result<MaybePreConfirmedStateUpdate, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync;
 
@@ -75,7 +76,7 @@ pub trait Provider {
         K: AsRef<Felt> + Send + Sync,
         B: AsRef<BlockId> + Send + Sync;
 
-    /// Given an l1 tx hash, returns the associated l1_handler tx hashes and statuses for all L1 ->
+    /// Given an l1 tx hash, returns the associated `l1_handler` tx hashes and statuses for all L1 ->
     /// L2 messages sent by the l1 transaction, ordered by the l1 tx sending order
     async fn get_messages_status(
         &self,
@@ -355,6 +356,8 @@ pub trait Provider {
 /// This trait is used instead of a plain [`std::error::Error`] to allow downcasting, in case access
 /// to the specific error type is indeed desired. This is achieved with the `as_any()` method.
 pub trait ProviderImplError: Error + Debug + Send + Sync {
+    /// Returns a reference to the error as a trait object, allowing downcasting to the specific
+    /// error type.
     fn as_any(&self) -> &dyn Any;
 }
 
@@ -457,8 +460,10 @@ pub enum ProviderRequestData {
     SubscribeEvents(SubscribeEventsRequest),
     /// Request data for `starknet_subscribeTransactionStatus`.
     SubscribeTransactionStatus(SubscribeTransactionStatusRequest),
-    /// Request data for `starknet_subscribePendingTransactions`.
-    SubscribePendingTransactions(SubscribePendingTransactionsRequest),
+    /// Request data for `starknet_subscribeNewTransactionReceipts`.
+    SubscribeNewTransactionReceipts(SubscribeNewTransactionReceiptsRequest),
+    /// Request data for `starknet_subscribeNewTransactions`.
+    SubscribeNewTransactions(SubscribeNewTransactionsRequest),
     /// Request data for `starknet_unsubscribe`.
     Unsubscribe(UnsubscribeRequest),
 }
@@ -470,13 +475,13 @@ pub enum ProviderResponseData {
     /// Response data for `starknet_specVersion`.
     SpecVersion(String),
     /// Response data for `starknet_getBlockWithTxHashes`.
-    GetBlockWithTxHashes(MaybePendingBlockWithTxHashes),
+    GetBlockWithTxHashes(MaybePreConfirmedBlockWithTxHashes),
     /// Response data for `starknet_getBlockWithTxs`.
-    GetBlockWithTxs(MaybePendingBlockWithTxs),
+    GetBlockWithTxs(MaybePreConfirmedBlockWithTxs),
     /// Response data for `starknet_getBlockWithReceipts`.
-    GetBlockWithReceipts(MaybePendingBlockWithReceipts),
+    GetBlockWithReceipts(MaybePreConfirmedBlockWithReceipts),
     /// Response data for `starknet_getStateUpdate`.
-    GetStateUpdate(MaybePendingStateUpdate),
+    GetStateUpdate(MaybePreConfirmedStateUpdate),
     /// Response data for `starknet_getStorageAt`.
     GetStorageAt(Felt),
     /// Response data for `starknet_getMessagesStatus`.
@@ -535,8 +540,10 @@ pub enum ProviderResponseData {
     SubscribeEvents(SubscriptionId),
     /// Response data for `starknet_subscribeTransactionStatus`.
     SubscribeTransactionStatus(SubscriptionId),
-    /// Response data for `starknet_subscribePendingTransactions`.
-    SubscribePendingTransactions(SubscriptionId),
+    /// Response data for `starknet_subscribeNewTransactionReceipts`.
+    SubscribeNewTransactionReceipts(SubscriptionId),
+    /// Response data for `starknet_subscribeNewTransactions`.
+    SubscribeNewTransactions(SubscriptionId),
     /// Response data for `starknet_unsubscribe`.
     Unsubscribe(bool),
 }
@@ -552,8 +559,10 @@ pub enum StreamUpdateData {
     SubscriptionEvents(SubscriptionEventsRequest),
     /// Stream data for `starknet_subscriptionTransactionStatus`.
     SubscriptionTransactionStatus(SubscriptionTransactionStatusRequest),
-    /// Stream data for `starknet_subscriptionPendingTransactions`.
-    SubscriptionPendingTransactions(SubscriptionPendingTransactionsRequest),
+    /// Stream data for `starknet_subscriptionNewTransactionReceipts`.
+    SubscriptionNewTransactionReceipts(SubscriptionNewTransactionReceiptsRequest),
+    /// Stream data for `starknet_subscriptionNewTransaction`.
+    SubscriptionNewTransaction(SubscriptionNewTransactionRequest),
     /// Stream data for `starknet_subscriptionReorg`.
     SubscriptionReorg(SubscriptionReorgRequest),
 }
@@ -565,7 +574,8 @@ impl StreamUpdateData {
             Self::SubscriptionNewHeads(update) => &update.subscription_id,
             Self::SubscriptionEvents(update) => &update.subscription_id,
             Self::SubscriptionTransactionStatus(update) => &update.subscription_id,
-            Self::SubscriptionPendingTransactions(update) => &update.subscription_id,
+            Self::SubscriptionNewTransactionReceipts(update) => &update.subscription_id,
+            Self::SubscriptionNewTransaction(update) => &update.subscription_id,
             Self::SubscriptionReorg(update) => &update.subscription_id,
         }
     }

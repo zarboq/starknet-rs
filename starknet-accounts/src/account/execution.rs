@@ -48,6 +48,7 @@ impl<'a, A> ExecutionV3<'a, A> {
             l1_data_gas_price: None,
             gas_estimate_multiplier: 1.5,
             gas_price_estimate_multiplier: 1.5,
+            tip: None,
         }
     }
 
@@ -127,6 +128,14 @@ impl<'a, A> ExecutionV3<'a, A> {
         }
     }
 
+    /// Returns a new [`ExecutionV3`] with the `tip`.
+    pub fn tip(self, tip: u64) -> Self {
+        Self {
+            tip: Some(tip),
+            ..self
+        }
+    }
+
     /// Calling this function after manually specifying `nonce`, `gas` and `gas_price` turns
     /// [`ExecutionV3`] into [`PreparedExecutionV3`]. Returns `Err` if any field is `None`.
     pub fn prepared(self) -> Result<PreparedExecutionV3<'a, A>, NotPreparedError> {
@@ -137,6 +146,7 @@ impl<'a, A> ExecutionV3<'a, A> {
         let l2_gas_price = self.l2_gas_price.ok_or(NotPreparedError)?;
         let l1_data_gas = self.l1_data_gas.ok_or(NotPreparedError)?;
         let l1_data_gas_price = self.l1_data_gas_price.ok_or(NotPreparedError)?;
+        let tip = self.tip.ok_or(NotPreparedError)?;
 
         Ok(PreparedExecutionV3 {
             account: self.account,
@@ -149,6 +159,7 @@ impl<'a, A> ExecutionV3<'a, A> {
                 l2_gas_price,
                 l1_data_gas,
                 l1_data_gas_price,
+                tip,
             },
         })
     }
@@ -250,7 +261,15 @@ where
         };
 
         // Resolves fee settings
-        let (l1_gas, l1_gas_price, l2_gas, l2_gas_price, l1_data_gas, l1_data_gas_price) = match (
+        let (
+            l1_gas,
+            l1_gas_price,
+            l2_gas,
+            l2_gas_price,
+            l1_data_gas,
+            l1_data_gas_price,
+            full_block,
+        ) = match (
             self.l1_gas,
             self.l1_gas_price,
             self.l2_gas,
@@ -272,6 +291,7 @@ where
                 l2_gas_price,
                 l1_data_gas,
                 l1_data_gas_price,
+                None,
             ),
             (Some(l1_gas), _, Some(l2_gas), _, Some(l1_data_gas), _) => {
                 // When all `gas` fields are specified, we only need the gas prices in FRI. By
@@ -279,16 +299,37 @@ where
                 // estimation (e.g. flaky dependencies), so it's inappropriate to call
                 // `estimate_fee` here.
 
-                // This is the lightest-weight block we can get
-                let block = self
-                    .account
-                    .provider()
-                    .get_block_with_tx_hashes(self.account.block_id())
-                    .await
-                    .map_err(AccountError::Provider)?;
-                let block_l1_gas_price = block.l1_gas_price().price_in_fri;
-                let block_l2_gas_price = block.l2_gas_price().price_in_fri;
-                let block_l1_data_gas_price = block.l1_data_gas_price().price_in_fri;
+                let (block_l1_gas_price, block_l2_gas_price, block_l1_data_gas_price, full_block) =
+                    if self.tip.is_some() {
+                        // No need to estimate tip. Just fetch the lightest-weight block we can get.
+                        let block = self
+                            .account
+                            .provider()
+                            .get_block_with_tx_hashes(self.account.block_id())
+                            .await
+                            .map_err(AccountError::Provider)?;
+                        (
+                            block.l1_gas_price().price_in_fri,
+                            block.l2_gas_price().price_in_fri,
+                            block.l1_data_gas_price().price_in_fri,
+                            None,
+                        )
+                    } else {
+                        // We only need th block header here but still fetching the full block to be used
+                        // for tip estimation below.
+                        let block = self
+                            .account
+                            .provider()
+                            .get_block_with_txs(self.account.block_id())
+                            .await
+                            .map_err(AccountError::Provider)?;
+                        (
+                            block.l1_gas_price().price_in_fri,
+                            block.l2_gas_price().price_in_fri,
+                            block.l1_data_gas_price().price_in_fri,
+                            Some(block),
+                        )
+                    };
 
                 let adjusted_l1_gas_price =
                     ((TryInto::<u64>::try_into(block_l1_gas_price)
@@ -310,6 +351,7 @@ where
                     adjusted_l2_gas_price,
                     l1_data_gas,
                     adjusted_l1_data_gas_price,
+                    full_block,
                 )
             }
             // We have to perform fee estimation as long as gas is not specified
@@ -330,7 +372,25 @@ where
                     ((TryInto::<u64>::try_into(fee_estimate.l1_data_gas_price)
                         .map_err(|_| AccountError::FeeOutOfRange)? as f64)
                         * self.gas_price_estimate_multiplier) as u128,
+                    None,
                 )
+            }
+        };
+
+        let tip = match self.tip {
+            Some(tip) => tip,
+            None => {
+                // Need to estimate tip from median. Maybe a full block has already been fetched?
+                let block = match full_block {
+                    Some(block) => block,
+                    None => self
+                        .account
+                        .provider()
+                        .get_block_with_txs(self.account.block_id())
+                        .await
+                        .map_err(AccountError::Provider)?,
+                };
+                block.median_tip()
             }
         };
 
@@ -345,6 +405,7 @@ where
                 l2_gas_price,
                 l1_data_gas,
                 l1_data_gas_price,
+                tip,
             },
         })
     }
@@ -479,6 +540,7 @@ where
                 l2_gas_price: 0,
                 l1_data_gas: 0,
                 l1_data_gas_price: 0,
+                tip: 0,
             },
         };
         let invoke = prepared
@@ -577,6 +639,7 @@ where
                 l2_gas_price: self.l2_gas_price.unwrap_or_default(),
                 l1_data_gas: self.l1_data_gas.unwrap_or_default(),
                 l1_data_gas_price: self.l1_data_gas_price.unwrap_or_default(),
+                tip: self.tip.unwrap_or_default(),
             },
         };
         let invoke = prepared
@@ -687,8 +750,7 @@ impl RawExecutionV3 {
         hasher.update({
             let mut fee_hasher = PoseidonHasher::new();
 
-            // Tip: fee market has not been been activated yet so it's hard-coded to be 0
-            fee_hasher.update(Felt::ZERO);
+            fee_hasher.update(self.tip.into());
 
             let mut resource_buffer = [
                 0, 0, b'L', b'1', b'_', b'G', b'A', b'S', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -782,6 +844,11 @@ impl RawExecutionV3 {
     pub const fn l1_data_gas_price(&self) -> u128 {
         self.l1_data_gas_price
     }
+
+    /// Gets the `tip` of the execution request.
+    pub const fn tip(&self) -> u64 {
+        self.tip
+    }
 }
 
 impl<A> PreparedExecutionV3<'_, A>
@@ -820,7 +887,8 @@ where
     // The `simulate` function is temporarily removed until it's supported in [Provider]
     // TODO: add `simulate` back once transaction simulation in supported
 
-    async fn get_invoke_request(
+    /// Get the broadcasted invoke transaction request.
+    pub async fn get_invoke_request(
         &self,
         query_only: bool,
         skip_signature: bool,
@@ -850,8 +918,7 @@ where
                     max_price_per_unit: self.inner.l2_gas_price,
                 },
             },
-            // Fee market has not been been activated yet so it's hard-coded to be 0
-            tip: 0,
+            tip: self.inner.tip,
             // Hard-coded empty `paymaster_data`
             paymaster_data: vec![],
             // Hard-coded empty `account_deployment_data`

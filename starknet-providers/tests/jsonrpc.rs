@@ -4,11 +4,11 @@ use starknet_core::{
         BlockId, BlockTag, BroadcastedInvokeTransaction, BroadcastedTransaction, ConfirmedBlockId,
         ContractClass, ContractStorageKeys, DataAvailabilityMode, DeclareTransaction,
         DeployAccountTransaction, EthAddress, EventFilter, ExecuteInvocation, ExecutionResult,
-        Felt, FunctionCall, Hash256, InvokeTransaction, MaybePendingBlockWithReceipts,
-        MaybePendingBlockWithTxHashes, MaybePendingBlockWithTxs, MaybePendingStateUpdate,
-        MsgFromL1, ResourceBounds, ResourceBoundsMapping, StarknetError, SyncStatusType,
-        Transaction, TransactionFinalityStatus, TransactionReceipt, TransactionStatus,
-        TransactionTrace,
+        Felt, FunctionCall, Hash256, InvokeTransaction, MaybePreConfirmedBlockWithReceipts,
+        MaybePreConfirmedBlockWithTxHashes, MaybePreConfirmedBlockWithTxs,
+        MaybePreConfirmedStateUpdate, MsgFromL1, ResourceBounds, ResourceBoundsMapping,
+        StarknetError, SyncStatusType, Transaction, TransactionFinalityStatus, TransactionReceipt,
+        TransactionStatus, TransactionTrace,
     },
     utils::{get_selector_from_name, get_storage_var_address},
 };
@@ -30,11 +30,11 @@ async fn jsonrpc_spec_version() {
 
     let version = rpc_client.spec_version().await.unwrap();
 
-    assert_eq!(version, "0.9.0-rc.2");
+    assert_eq!(version, "0.9.0");
 }
 
 #[tokio::test]
-async fn jsonrpc_get_block_with_tx_hashes() {
+async fn jsonrpc_get_block_with_tx_hashes_with_latest() {
     let rpc_client = create_jsonrpc_client();
 
     let block = rpc_client
@@ -43,7 +43,7 @@ async fn jsonrpc_get_block_with_tx_hashes() {
         .unwrap();
 
     let block = match block {
-        MaybePendingBlockWithTxHashes::Block(block) => block,
+        MaybePreConfirmedBlockWithTxHashes::Block(block) => block,
         _ => panic!("unexpected block response type"),
     };
 
@@ -51,7 +51,24 @@ async fn jsonrpc_get_block_with_tx_hashes() {
 }
 
 #[tokio::test]
-async fn jsonrpc_get_block_with_txs() {
+async fn jsonrpc_get_block_with_tx_hashes_with_l1_accepted() {
+    let rpc_client = create_jsonrpc_client();
+
+    let block = rpc_client
+        .get_block_with_tx_hashes(BlockId::Tag(BlockTag::L1Accepted))
+        .await
+        .unwrap();
+
+    let block = match block {
+        MaybePreConfirmedBlockWithTxHashes::Block(block) => block,
+        _ => panic!("unexpected block response type"),
+    };
+
+    assert!(block.block_number > 0);
+}
+
+#[tokio::test]
+async fn jsonrpc_get_block_with_txs_with_latest() {
     let rpc_client = create_jsonrpc_client();
 
     let block = rpc_client
@@ -60,7 +77,7 @@ async fn jsonrpc_get_block_with_txs() {
         .unwrap();
 
     let block = match block {
-        MaybePendingBlockWithTxs::Block(block) => block,
+        MaybePreConfirmedBlockWithTxs::Block(block) => block,
         _ => panic!("unexpected block response type"),
     };
 
@@ -68,7 +85,24 @@ async fn jsonrpc_get_block_with_txs() {
 }
 
 #[tokio::test]
-async fn jsonrpc_get_block_with_receipts() {
+async fn jsonrpc_get_block_with_txs_with_l1_accepted() {
+    let rpc_client = create_jsonrpc_client();
+
+    let block = rpc_client
+        .get_block_with_txs(BlockId::Tag(BlockTag::L1Accepted))
+        .await
+        .unwrap();
+
+    let block = match block {
+        MaybePreConfirmedBlockWithTxs::Block(block) => block,
+        _ => panic!("unexpected block response type"),
+    };
+
+    assert!(block.block_number > 0);
+}
+
+#[tokio::test]
+async fn jsonrpc_get_block_with_receipts_with_latest() {
     let rpc_client = create_jsonrpc_client();
 
     let block = rpc_client
@@ -77,7 +111,7 @@ async fn jsonrpc_get_block_with_receipts() {
         .unwrap();
 
     let block = match block {
-        MaybePendingBlockWithReceipts::Block(block) => block,
+        MaybePreConfirmedBlockWithReceipts::Block(block) => block,
         _ => panic!("unexpected block response type"),
     };
 
@@ -85,7 +119,24 @@ async fn jsonrpc_get_block_with_receipts() {
 }
 
 #[tokio::test]
-async fn jsonrpc_get_state_update() {
+async fn jsonrpc_get_block_with_receipts_with_l1_accepted() {
+    let rpc_client = create_jsonrpc_client();
+
+    let block = rpc_client
+        .get_block_with_receipts(BlockId::Tag(BlockTag::L1Accepted))
+        .await
+        .unwrap();
+
+    let block = match block {
+        MaybePreConfirmedBlockWithReceipts::Block(block) => block,
+        _ => panic!("unexpected block response type"),
+    };
+
+    assert!(block.block_number > 0);
+}
+
+#[tokio::test]
+async fn jsonrpc_get_state_update_with_latest() {
     let rpc_client = create_jsonrpc_client();
 
     let state_update = rpc_client
@@ -94,7 +145,23 @@ async fn jsonrpc_get_state_update() {
         .unwrap();
 
     let state_update = match state_update {
-        MaybePendingStateUpdate::Update(value) => value,
+        MaybePreConfirmedStateUpdate::Update(value) => value,
+        _ => panic!("unexpected data type"),
+    };
+
+    assert!(state_update.new_root > Felt::ZERO);
+}
+#[tokio::test]
+async fn jsonrpc_get_state_update_with_l1_accepted() {
+    let rpc_client = create_jsonrpc_client();
+
+    let state_update = rpc_client
+        .get_state_update(BlockId::Tag(BlockTag::L1Accepted))
+        .await
+        .unwrap();
+
+    let state_update = match state_update {
+        MaybePreConfirmedStateUpdate::Update(value) => value,
         _ => panic!("unexpected data type"),
     };
 

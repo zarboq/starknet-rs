@@ -8,9 +8,10 @@ use starknet_core::types::{
     BroadcastedDeployAccountTransaction, BroadcastedInvokeTransaction, BroadcastedTransaction,
     ConfirmedBlockId, ContractClass, ContractStorageKeys, DeclareTransactionResult,
     DeployAccountTransactionResult, EventFilter, EventsPage, FeeEstimate, Felt, FunctionCall,
-    Hash256, InvokeTransactionResult, MaybePendingBlockWithReceipts, MaybePendingBlockWithTxHashes,
-    MaybePendingBlockWithTxs, MaybePendingStateUpdate, MessageFeeEstimate, MessageStatus,
-    MsgFromL1, SimulatedTransaction, SimulationFlag, SimulationFlagForEstimateFee, StarknetError,
+    Hash256, InvokeTransactionResult, MaybePreConfirmedBlockWithReceipts,
+    MaybePreConfirmedBlockWithTxHashes, MaybePreConfirmedBlockWithTxs,
+    MaybePreConfirmedStateUpdate, MessageFeeEstimate, MessageStatus, MsgFromL1,
+    SimulatedTransaction, SimulationFlag, SimulationFlagForEstimateFee, StarknetError,
     StorageProof, SyncStatusType, Transaction, TransactionReceiptWithBlockInfo, TransactionStatus,
     TransactionTrace, TransactionTraceWithHash,
 };
@@ -34,12 +35,12 @@ impl Provider for SequencerGatewayProvider {
     async fn get_block_with_tx_hashes<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingBlockWithTxHashes, ProviderError>
+    ) -> Result<MaybePreConfirmedBlockWithTxHashes, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync,
     {
         Ok(self
-            .get_block(block_id.as_ref().to_owned().into())
+            .get_block(block_id.as_ref().to_owned().try_into()?)
             .await?
             .try_into()?)
     }
@@ -47,12 +48,12 @@ impl Provider for SequencerGatewayProvider {
     async fn get_block_with_txs<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingBlockWithTxs, ProviderError>
+    ) -> Result<MaybePreConfirmedBlockWithTxs, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync,
     {
         Ok(self
-            .get_block(block_id.as_ref().to_owned().into())
+            .get_block(block_id.as_ref().to_owned().try_into()?)
             .await?
             .try_into()?)
     }
@@ -60,12 +61,12 @@ impl Provider for SequencerGatewayProvider {
     async fn get_block_with_receipts<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingBlockWithReceipts, ProviderError>
+    ) -> Result<MaybePreConfirmedBlockWithReceipts, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync,
     {
         Ok(self
-            .get_block(block_id.as_ref().to_owned().into())
+            .get_block(block_id.as_ref().to_owned().try_into()?)
             .await?
             .try_into()?)
     }
@@ -73,12 +74,12 @@ impl Provider for SequencerGatewayProvider {
     async fn get_state_update<B>(
         &self,
         block_id: B,
-    ) -> Result<MaybePendingStateUpdate, ProviderError>
+    ) -> Result<MaybePreConfirmedStateUpdate, ProviderError>
     where
         B: AsRef<BlockId> + Send + Sync,
     {
         Ok(self
-            .get_state_update(block_id.as_ref().to_owned().into())
+            .get_state_update(block_id.as_ref().to_owned().try_into()?)
             .await?
             .try_into()?)
     }
@@ -100,7 +101,7 @@ impl Provider for SequencerGatewayProvider {
         )))
     }
 
-    /// Given an l1 tx hash, returns the associated l1_handler tx hashes and statuses for all L1 ->
+    /// Given an l1 tx hash, returns the associated `l1_handler` tx hashes and statuses for all L1 ->
     /// L2 messages sent by the l1 transaction, ordered by the l1 tx sending order
     async fn get_messages_status(
         &self,
@@ -158,7 +159,9 @@ impl Provider for SequencerGatewayProvider {
     where
         B: AsRef<BlockId> + Send + Sync,
     {
-        let mut block = self.get_block(block_id.as_ref().to_owned().into()).await?;
+        let mut block = self
+            .get_block(block_id.as_ref().to_owned().try_into()?)
+            .await?;
 
         let index = index as usize;
         if index < block.transactions.len() {
@@ -193,7 +196,10 @@ impl Provider for SequencerGatewayProvider {
         H: AsRef<Felt> + Send + Sync,
     {
         Ok(self
-            .get_class_by_hash(*class_hash.as_ref(), block_id.as_ref().to_owned().into())
+            .get_class_by_hash(
+                *class_hash.as_ref(),
+                block_id.as_ref().to_owned().try_into()?,
+            )
             .await?
             .try_into()?)
     }
@@ -232,7 +238,9 @@ impl Provider for SequencerGatewayProvider {
     where
         B: AsRef<BlockId> + Send + Sync,
     {
-        let block = self.get_block(block_id.as_ref().to_owned().into()).await?;
+        let block = self
+            .get_block(block_id.as_ref().to_owned().try_into()?)
+            .await?;
         Ok(block.transactions.len() as u64)
     }
 

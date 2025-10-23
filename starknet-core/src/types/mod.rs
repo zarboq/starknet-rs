@@ -30,26 +30,27 @@ pub use codegen::{
     DeclaredClassItem, DeployAccountTransactionReceipt, DeployAccountTransactionTrace,
     DeployAccountTransactionV1, DeployAccountTransactionV1Content, DeployAccountTransactionV3,
     DeployAccountTransactionV3Content, DeployTransaction, DeployTransactionContent,
-    DeployTransactionReceipt, DeployedContractItem, EdgeNode, EmittedEvent, EntryPointType,
-    EntryPointsByType, Event, EventFilter, EventFilterWithPage, EventsChunk, ExecutionResources,
-    FeeEstimate, FeePayment, FlattenedSierraClass, FunctionCall, FunctionInvocation,
-    FunctionStateMutability, GlobalRoots, InnerCallExecutionResources, InnerContractExecutionError,
-    InvokeTransactionReceipt, InvokeTransactionTrace, InvokeTransactionV0,
-    InvokeTransactionV0Content, InvokeTransactionV1, InvokeTransactionV1Content,
-    InvokeTransactionV3, InvokeTransactionV3Content, L1DataAvailabilityMode, L1HandlerTransaction,
-    L1HandlerTransactionContent, L1HandlerTransactionReceipt, L1HandlerTransactionTrace,
-    LegacyContractEntryPoint, LegacyEntryPointsByType, LegacyEventAbiEntry, LegacyEventAbiType,
-    LegacyFunctionAbiEntry, LegacyFunctionAbiType, LegacyStructAbiEntry, LegacyStructAbiType,
-    LegacyStructMember, LegacyTypedParameter, MessageFeeEstimate, MsgFromL1, MsgToL1,
-    NewTransactionStatus, NoTraceAvailableErrorData, NonceUpdate, OrderedEvent, OrderedMessage,
-    PreConfirmedBlockWithReceipts, PreConfirmedBlockWithTxHashes, PreConfirmedBlockWithTxs,
-    PreConfirmedStateUpdate, PriceUnit, ReorgData, ReplacedClassItem, ResourceBounds,
-    ResourceBoundsMapping, ResourcePrice, ResultPageRequest, RevertedInvocation,
+    DeployTransactionReceipt, DeployedContractItem, EdgeNode, EmittedEvent,
+    EmittedEventWithFinality, EntryPointType, EntryPointsByType, Event, EventFilter,
+    EventFilterWithPage, EventsChunk, ExecutionResources, FeeEstimate, FeePayment,
+    FlattenedSierraClass, FunctionCall, FunctionInvocation, FunctionStateMutability, GlobalRoots,
+    InnerCallExecutionResources, InnerContractExecutionError, InvokeTransactionReceipt,
+    InvokeTransactionTrace, InvokeTransactionV0, InvokeTransactionV0Content, InvokeTransactionV1,
+    InvokeTransactionV1Content, InvokeTransactionV3, InvokeTransactionV3Content,
+    L1DataAvailabilityMode, L1HandlerTransaction, L1HandlerTransactionContent,
+    L1HandlerTransactionReceipt, L1HandlerTransactionTrace, L2TransactionFinalityStatus,
+    L2TransactionStatus, LegacyContractEntryPoint, LegacyEntryPointsByType, LegacyEventAbiEntry,
+    LegacyEventAbiType, LegacyFunctionAbiEntry, LegacyFunctionAbiType, LegacyStructAbiEntry,
+    LegacyStructAbiType, LegacyStructMember, LegacyTypedParameter, MessageFeeEstimate, MsgFromL1,
+    MsgToL1, NewTransactionStatus, NoTraceAvailableErrorData, NonceUpdate, OrderedEvent,
+    OrderedMessage, PreConfirmedBlockWithReceipts, PreConfirmedBlockWithTxHashes,
+    PreConfirmedBlockWithTxs, PreConfirmedStateUpdate, PriceUnit, ReorgData, ReplacedClassItem,
+    ResourceBounds, ResourceBoundsMapping, ResourcePrice, ResultPageRequest, RevertedInvocation,
     SequencerTransactionStatus, SierraEntryPoint, SimulatedTransaction, SimulationFlag,
     SimulationFlagForEstimateFee, StarknetError, StateDiff, StateUpdate, StorageEntry,
     StorageProof, SubscriptionId, SyncStatus, TransactionExecutionErrorData,
     TransactionExecutionStatus, TransactionFinalityStatus, TransactionReceiptWithBlockInfo,
-    TransactionTraceWithHash, TransactionWithReceipt,
+    TransactionTraceWithHash, TransactionWithL2Status, TransactionWithReceipt,
 };
 
 /// Module containing the [`U256`] type.
@@ -90,52 +91,55 @@ pub mod requests;
 pub mod contract;
 pub use contract::ContractArtifact;
 
-/// A block with transaction hashes that may or may not be pending.
+/// A block with transaction hashes that may or may not be confirmed.
 ///
-/// A pending block lacks certain information on the block header compared to a non-pending block.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum MaybePendingBlockWithTxHashes {
-    /// A confirmed, non-pending block.
-    Block(BlockWithTxHashes),
-    /// A pending block.
-    PreConfirmedBlock(PreConfirmedBlockWithTxHashes),
-}
-
-/// A block with full transactions that may or may not be pending.
-///
-/// A pending block lacks certain information on the block header compared to a non-pending block.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum MaybePendingBlockWithTxs {
-    /// A confirmed, non-pending block.
-    Block(BlockWithTxs),
-    /// A pending block.
-    PreConfirmedBlock(PreConfirmedBlockWithTxs),
-}
-
-/// A block with full transactions and receipts that may or may not be pending.
-///
-/// A pending block lacks certain information on the block header compared to a non-pending block.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum MaybePendingBlockWithReceipts {
-    /// A confirmed, non-pending block.
-    Block(BlockWithReceipts),
-    /// A pending block.
-    PreConfirmedBlock(PreConfirmedBlockWithReceipts),
-}
-
-/// State update of a block that may or may not be pending.
-///
-/// State update for a pending block lacks certain information compared to that of a non-pending
+/// A pre-confirmed block lacks certain information on the block header compared to a confirmed
 /// block.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum MaybePendingStateUpdate {
-    /// The state update is for a confirmed, non-pending block.
+pub enum MaybePreConfirmedBlockWithTxHashes {
+    /// A confirmed block.
+    Block(BlockWithTxHashes),
+    /// A pre-confirmed block.
+    PreConfirmedBlock(PreConfirmedBlockWithTxHashes),
+}
+
+/// A block with full transactions that may or may not be confirmed.
+///
+/// A pre-confirmed block lacks certain information on the block header compared to a confirmed
+/// block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MaybePreConfirmedBlockWithTxs {
+    /// A confirmed block.
+    Block(BlockWithTxs),
+    /// A pre-confirmed block.
+    PreConfirmedBlock(PreConfirmedBlockWithTxs),
+}
+
+/// A block with full transactions and receipts that may or may not be confirmed.
+///
+/// A pre-confirmed block lacks certain information on the block header compared to a confirmed
+/// block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MaybePreConfirmedBlockWithReceipts {
+    /// A confirmed block.
+    Block(BlockWithReceipts),
+    /// A pre-confirmed block.
+    PreConfirmedBlock(PreConfirmedBlockWithReceipts),
+}
+
+/// State update of a block that may or may not be confirmed.
+///
+/// State update for a pre-confirmed block lacks certain information compared to that of a confirmed
+/// block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MaybePreConfirmedStateUpdate {
+    /// The state update is for a confirmed block.
     Update(StateUpdate),
-    /// The state update is for a pending block.
+    /// The state update is for a pre-confirmed block.
     PreConfirmedUpdate(PreConfirmedStateUpdate),
 }
 
@@ -241,6 +245,9 @@ pub enum ConfirmedBlockId {
     Number(u64),
     /// The latest confirmed block.
     Latest,
+    /// The latest Starknet block which was included in a state update on L1 and finalized by the
+    /// consensus on L1st,
+    L1Accepted,
 }
 
 /// A "processed" contract class representation that's circulated in the network. This is different
@@ -569,7 +576,7 @@ mod errors {
 }
 pub use errors::ParseMsgToL2Error;
 
-impl MaybePendingBlockWithTxHashes {
+impl MaybePreConfirmedBlockWithTxHashes {
     /// Gets a reference to the list of transaction hashes.
     pub fn transactions(&self) -> &[Felt] {
         match self {
@@ -603,7 +610,7 @@ impl MaybePendingBlockWithTxHashes {
     }
 }
 
-impl MaybePendingBlockWithTxs {
+impl MaybePreConfirmedBlockWithTxs {
     /// Gets a reference to the list of transactions.
     pub fn transactions(&self) -> &[Transaction] {
         match self {
@@ -619,9 +626,54 @@ impl MaybePendingBlockWithTxs {
             Self::PreConfirmedBlock(block) => &block.l1_gas_price,
         }
     }
+
+    /// Gets a reference to the L2 gas price.
+    pub const fn l2_gas_price(&self) -> &ResourcePrice {
+        match self {
+            Self::Block(block) => &block.l2_gas_price,
+            Self::PreConfirmedBlock(block) => &block.l2_gas_price,
+        }
+    }
+
+    /// Gets a reference to the L1 data gas price.
+    pub const fn l1_data_gas_price(&self) -> &ResourcePrice {
+        match self {
+            Self::Block(block) => &block.l1_data_gas_price,
+            Self::PreConfirmedBlock(block) => &block.l1_data_gas_price,
+        }
+    }
+
+    /// Calculates the median tip amount paid by transactions that support tips.
+    ///
+    /// Note that the calculation *excludes* transaction types and versions that simply do not
+    /// support tips.
+    ///
+    /// Returns `0` if the block contains no eligible transactions.
+    pub fn median_tip(&self) -> u64 {
+        let mut tips: Vec<u64> = self
+            .transactions()
+            .iter()
+            .filter_map(|tx| tx.tip())
+            .collect();
+
+        if tips.is_empty() {
+            // If no transactions have tips, use 0
+            0
+        } else {
+            tips.sort_unstable();
+            let len = tips.len();
+            if len.is_multiple_of(2) {
+                // Even number of tips: average of two middle values
+                (tips[len / 2 - 1] + tips[len / 2]) / 2
+            } else {
+                // Odd number of tips: middle value
+                tips[len / 2]
+            }
+        }
+    }
 }
 
-impl MaybePendingBlockWithReceipts {
+impl MaybePreConfirmedBlockWithReceipts {
     /// Gets a reference to the list of transactions with receipts.
     pub fn transactions(&self) -> &[TransactionWithReceipt] {
         match self {
@@ -661,6 +713,26 @@ impl Transaction {
             Self::Declare(tx) => tx.transaction_hash(),
             Self::Deploy(tx) => &tx.transaction_hash,
             Self::DeployAccount(tx) => tx.transaction_hash(),
+        }
+    }
+
+    /// Gets the transaction's tip amount.
+    ///
+    /// Returns `None` if the transaction's type or version does not support tips.
+    pub const fn tip(&self) -> Option<u64> {
+        match self {
+            Self::Invoke(InvokeTransaction::V3(tx)) => Some(tx.tip),
+            Self::Declare(DeclareTransaction::V3(tx)) => Some(tx.tip),
+            Self::DeployAccount(DeployAccountTransaction::V3(tx)) => Some(tx.tip),
+            // Exhaust all variants to force a compilation error upon adding new variants
+            Self::Invoke(InvokeTransaction::V0(_))
+            | Self::Invoke(InvokeTransaction::V1(_))
+            | Self::L1Handler(_)
+            | Self::Declare(DeclareTransaction::V0(_))
+            | Self::Declare(DeclareTransaction::V1(_))
+            | Self::Declare(DeclareTransaction::V2(_))
+            | Self::Deploy(_)
+            | Self::DeployAccount(DeployAccountTransaction::V1(_)) => None,
         }
     }
 }
